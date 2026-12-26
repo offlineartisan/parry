@@ -2,7 +2,7 @@
 # End-to-end reproducible verification gate for dimforge/parry (rattle-opt + perf/ploc-morton-batch).
 set -euo pipefail
 
-RATTLE_DSP="${RATTLE_DSP:-/home/offlineartisan/rattle}"
+RATTLE_DSP="${RATTLE_DSP:-${RATTLE_DSP:-$HOME/rattle}}"
 RATTLE_OPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REPO_DIR="$(cd "$RATTLE_OPT_DIR/.." && pwd)"
 DISK_CACHE="${RATTLE_BAZEL_DISK_CACHE:-$HOME/.cache/rattle-bazel-disk-cache}"
@@ -19,9 +19,9 @@ mkdir -p "$DISK_CACHE" "$CHECK_TMP/bp"
 echo "=== [1/5] Portable Rattle proofs + libparry_rattle.so ==="
 (
     cd "$RATTLE_OPT_DIR"
-    bazel test --disk_cache="$DISK_CACHE" --nocache_test_results \
+    bazel test --override_module=rattle="${RATTLE_DSP:-$HOME/rattle}/rattle" --override_module=rattle_dsp_proofs="${RATTLE_DSP:-$HOME/rattle}/proofs" --disk_cache="$DISK_CACHE" --nocache_test_results \
         @rattle_dsp_proofs//dsp_core:dsp_core_test //base/... //opt/...
-    bazel build --disk_cache="$DISK_CACHE" //:parry_bridge //:libparry_rattle.so
+    bazel build --override_module=rattle="${RATTLE_DSP:-$HOME/rattle}/rattle" --override_module=rattle_dsp_proofs="${RATTLE_DSP:-$HOME/rattle}/proofs" --disk_cache="$DISK_CACHE" //:parry_bridge //:libparry_rattle.so
 )
 test -f "$RATTLE_OPT_DIR/bazel-bin/libparry_rattle.so"
 

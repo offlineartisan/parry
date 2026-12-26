@@ -14,7 +14,7 @@
 
 ## 2. `dsp_core` Reuse & Jev Match Log
 
-- **Direct `dsp_core` reuse (`/home/offlineartisan/rattle/proofs/dsp_core/`):**
+- **Direct `dsp_core` reuse (`$RATTLE_DSP/proofs/dsp_core/`):**
   - `dsp_core::expand_bits2_u64` (`specs/Morton.antt::expand2_u64`): bit-for-bit identical constants and shift-or-mask stages to `parry::utils::morton::split_by_3_u64` (`0x1fffff`, `<< 32 & 0x001f00000000ffff`, `<< 16 & 0x001f0000ff0000ff`, `<< 8 & 0x100f00f00f00f00f`, `<< 4 & 0x10c30c30c30c30c3`, `<< 2 & 0x1249249249249249`).
   - `dsp_core::expand_bits2_u64x4`: 4-lane `u64x4` SIMD expansion proved lane-by-lane equal to `expand2_u64`.
   - `dsp_core::load_u64x4` / `dsp_core::store_u64x4`: verified 4-lane slice load/store helpers.
