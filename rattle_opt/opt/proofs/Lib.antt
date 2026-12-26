@@ -1,0 +1,88 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.core.specs.Lemmas.Numbers.Simd use lanes
+from Rattle.dsp_core.specs.Lanes use U64_MOD
+from Rattle.dsp_core.specs.Lemmas.SimdLanes use u_bin_lane, u_splat_lane
+from Rattle.dsp_core.specs.Morton use expand2_u64, shl64
+from Rattle.parry_base.specs use parry_morton64_spec
+use Rattle.parry_opt.crate.needs
+from native.List use elements, get_elem?-eq-get_or, get_or, lengths
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub ruleset default_tactic = (with_elements, lanes)
+
+pub morton_encode_u64x4-returns {𝓁} : needs.morton_encode_u64x4-returns-goal {𝓁}
+morton_encode_u64x4-returns known l lt =
+    let hx = known.expand_bits2_u64x4-ex.ensures.value l lt in
+    let hy0 = known.expand_bits2_u64x4.ensures.value l lt in
+    let s1 = u_splat_lane 4 1 l known.splat.result known.splat.ensures.value lt in
+    let hsh1 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.expand_bits2_u64x4.result known.splat.result known.shl-ey.result l known.shl-ey.ensures.value omega omega in
+    let hy : get_or known.shl-ey.result l 0 ≡ shl64 (expand2_u64 (get_or known.args.vy l 0)) 1 =
+        hsh1
+        ∙ ap (λ k. (get_or known.expand_bits2_u64x4.result l 0 * (2 ^ (k % 64))) % U64_MOD) s1
+        ∙ ap (λ a. shl64 a 1) hy0 in
+    let hz0 = known.expand_bits2_u64x4-2.ensures.value l lt in
+    let s2 = u_splat_lane 4 2 l known.splat-2.result known.splat-2.ensures.value lt in
+    let hsh2 = u_bin_lane (λ a b. (a * (2 ^ (b % 64))) % U64_MOD) known.expand_bits2_u64x4-2.result known.splat-2.result known.shl-ez.result l known.shl-ez.ensures.value omega omega in
+    let hz : get_or known.shl-ez.result l 0 ≡ shl64 (expand2_u64 (get_or known.args.vz l 0)) 2 =
+        hsh2
+        ∙ ap (λ k. (get_or known.expand_bits2_u64x4-2.result l 0 * (2 ^ (k % 64))) % U64_MOD) s2
+        ∙ ap (λ a. shl64 a 2) hz0 in
+    let hor1 = u_bin_lane bit_or known.expand_bits2_u64x4-ex.result known.shl-ey.result known.bitor.result l known.bitor.ensures.value omega omega in
+    let hxy : get_or known.bitor.result l 0 ≡ bit_or (expand2_u64 (get_or known.args.vx l 0)) (shl64 (expand2_u64 (get_or known.args.vy l 0)) 1) =
+        hor1
+        ∙ ap (λ a. bit_or a (get_or known.shl-ey.result l 0)) hx
+        ∙ ap (bit_or (expand2_u64 (get_or known.args.vx l 0))) hy in
+    let hor2 = u_bin_lane bit_or known.bitor.result known.shl-ez.result known.bitor-2.result l known.bitor-2.ensures.value omega omega in
+    hor2
+    ∙ ap (λ a. bit_or a (get_or known.shl-ez.result l 0)) hxy
+    ∙ ap (bit_or (bit_or (expand2_u64 (get_or known.args.vx l 0)) (shl64 (expand2_u64 (get_or known.args.vy l 0)) 1))) hz
+
+pub morton_encode_u64_batch_avx2-loop-c-preserved {𝓁} : needs.morton_encode_u64_batch_avx2-loop-c-preserved-goal {𝓁}
+morton_encode_u64_batch_avx2-loop-c-preserved known =
+    ( omega
+    , grind
+    , λ k hlt.
+        let cases : (k < known.off.result) ⊎ (known.off.result ≤ k) = omega in
+        elim cases
+          [ inl hbefore ↦
+              known.store_u64x4.ensures.before k hbefore
+              ∙ known.loop-c.invariant.2 k omega
+          | inr hge ↦
+              let l : ℕ = k - known.off.result in
+              let l_lt : l < 4 = omega in
+              let idx_eq : known.off.result + l ≡ k = omega in
+              let idx_eq_sym : k ≡ known.off.result + l = omega in
+              let hstore : get_or known.borrow-store_u64x4.new k 0 ≡ get_or known.morton_encode_u64x4-codes.result l 0 =
+                  ap (λ i. get_or known.borrow-store_u64x4.new i 0) idx_eq_sym
+                  ∙ known.store_u64x4.ensures.inside l l_lt in
+              let hcode = known.morton_encode_u64x4-codes.ensures.value l l_lt in
+              let hlx : get_or known.load_u64x4-vx.result l 0 ≡ get_or known.args.xs.now k 0 =
+                  known.load_u64x4-vx.ensures.value l l_lt ∙ ap (λ i. get_or known.args.xs.now i 0) idx_eq in
+              let hly : get_or known.load_u64x4-vy.result l 0 ≡ get_or known.args.ys.now k 0 =
+                  known.load_u64x4-vy.ensures.value l l_lt ∙ ap (λ i. get_or known.args.ys.now i 0) idx_eq in
+              let hlz : get_or known.load_u64x4-vz.result l 0 ≡ get_or known.args.zs.now k 0 =
+                  known.load_u64x4-vz.ensures.value l l_lt ∙ ap (λ i. get_or known.args.zs.now i 0) idx_eq in
+              hstore
+              ∙ hcode
+              ∙ ap (λ a. parry_morton64_spec a (get_or known.load_u64x4-vy.result l 0) (get_or known.load_u64x4-vz.result l 0)) hlx
+              ∙ ap (λ b. parry_morton64_spec (get_or known.args.xs.now k 0) b (get_or known.load_u64x4-vz.result l 0)) hly
+              ∙ ap (λ c. parry_morton64_spec (get_or known.args.xs.now k 0) (get_or known.args.ys.now k 0) c) hlz
+          ]
+    )
+
+pub morton_encode_u64_batch_avx2-loop-i-preserved {𝓁} : needs.morton_encode_u64_batch_avx2-loop-i-preserved-goal {𝓁}
+morton_encode_u64_batch_avx2-loop-i-preserved known =
+    ( omega
+    , grind (lengths)
+    , λ k hlt.
+        let cases : (k < known.loop-i.i) ⊎ (k ≡ known.loop-i.i) = omega in
+        elim cases
+          [ inl hprev ↦ grind (elements, lengths, known.loop-i.invariant.2 k hprev)
+          | inr heq ↦ grind (elements, lengths, get_elem?-eq-get_or, known.morton_encode_u64_scalar-out.ensures.value, heq)
+          ]
+    )

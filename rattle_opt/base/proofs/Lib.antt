@@ -1,0 +1,23 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use with_elements
+use Rattle.parry_base.crate.needs
+from native.List use elements, get_elem?-eq-get_or, lengths
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ◌≡◌
+
+pub ruleset default_tactic = (with_elements)
+
+pub morton_encode_u64_batch_scalar-loop-i-preserved {𝓁} : needs.morton_encode_u64_batch_scalar-loop-i-preserved-goal {𝓁}
+morton_encode_u64_batch_scalar-loop-i-preserved known =
+    ( omega
+    , grind (lengths)
+    , λ k hlt.
+        let cases : (k < known.loop-i.i) ⊎ (k ≡ known.loop-i.i) = omega in
+        elim cases
+          [ inl hprev ↦ grind (elements, lengths, known.loop-i.invariant.2 k hprev)
+          | inr heq ↦ grind (elements, lengths, get_elem?-eq-get_or, known.morton_encode_u64_scalar-out.ensures.value, heq)
+          ]
+    )

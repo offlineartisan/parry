@@ -1,0 +1,116 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Verified 4-lane AVX2 `u64x4` batch 63-bit 3D Morton encoder matching
+//! `parry_base::morton_encode_u64_batch_scalar` with 0-bit error.
+//! Directly reuses `@rattle_dsp_proofs//dsp_core::{expand_bits2_u64x4, load_u64x4, store_u64x4}`.
+
+use core::simd::u64x4;
+use dsp_core::{expand_bits2_u64x4, load_u64x4, store_u64x4};
+use parry_base::morton_encode_u64_scalar;
+
+ghost { from native.List use get_or };
+
+/// 4-lane SIMD 63-bit 3D Morton encoder in Parry's axis order:
+/// `expand(x) | (expand(y) << 1) | (expand(z) << 2)`.
+#[inline(always)]
+pub fn morton_encode_u64x4(vx: u64x4, vy: u64x4, vz: u64x4) -> u64x4
+    ensures {
+        (l : ℕ) → l < 4 →
+        get_or result l 0 ≡ specs.parry_morton64_spec (get_or vx l 0) (get_or vy l 0) (get_or vz l 0)
+    }
+{
+    let ex = expand_bits2_u64x4(vx);
+    let ey = expand_bits2_u64x4(vy) << u64x4::splat(1);
+    let ez = expand_bits2_u64x4(vz) << u64x4::splat(2);
+    (ex | ey) | ez
+}
+
+/// 4-lane AVX2 `u64x4` batch 63-bit 3D Morton encoder with scalar tail,
+/// proved 0-bit equivalent to `parry_base::morton_encode_u64_batch_scalar`.
+#[inline(never)]
+pub fn morton_encode_u64_batch_avx2(xs: &[u64], ys: &[u64], zs: &[u64], out: &mut [u64])
+    requires same_xy { length xs.now ≡ length ys.now }
+    requires same_xz { length xs.now ≡ length zs.now }
+    requires same_xo { length xs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures elem {
+        (k : ℕ) → k < length out.new →
+        get_or out.new k 0 ≡ specs.parry_morton64_spec (get_or xs.now k 0) (get_or ys.now k 0) (get_or zs.now k 0)
+    }
+{
+    let n = xs.len();
+    let chunks = n / 4;
+    let mut c = 0usize;
+    while c < chunks {
+        let off = c * 4;
+        let vx = load_u64x4(xs, off);
+        let vy = load_u64x4(ys, off);
+        let vz = load_u64x4(zs, off);
+        let codes = morton_encode_u64x4(vx, vy, vz);
+        store_u64x4(out, off, codes);
+        c += 1;
+    }
+    let mut i = chunks * 4;
+    while i < n {
+        out[i] = morton_encode_u64_scalar(xs[i], ys[i], zs[i]);
+        i += 1;
+    }
+}
+
+#[test]
+fn test_parry_opt()
+    panics_only_if { ⊤ }
+{
+    let xs = [
+        0u64, 1, 0, 0, 0x1f_ffff, 0x15_5555, 0x0a_aaaa, 0x12_3456, 0x3f_ffff, 42, 7, 1024, 2097151,
+    ];
+    let ys = [
+        0u64, 0, 1, 0, 0x1f_ffff, 0x0a_aaaa, 0x15_5555, 0x07_89ab, 0x20_0000, 99, 13, 2048, 0,
+    ];
+    let zs = [
+        0u64, 0, 0, 1, 0x1f_ffff, 0x01_2345, 0x1e_dcba, 0x0f_edcb, 0x7f_ffff, 17, 19, 4096, 1,
+    ];
+    let mut out_base = [0u64; 13];
+    let mut out_opt = [0u64; 13];
+
+    // Full 13-element batch (3 full AVX2 chunks + 1 scalar tail)
+    parry_base::morton_encode_u64_batch_scalar(&xs, &ys, &zs, &mut out_base);
+    morton_encode_u64_batch_avx2(&xs, &ys, &zs, &mut out_opt);
+    assert_eq!(out_opt[0], out_base[0]);
+    assert_eq!(out_opt[1], out_base[1]);
+    assert_eq!(out_opt[2], out_base[2]);
+    assert_eq!(out_opt[3], out_base[3]);
+    assert_eq!(out_opt[4], out_base[4]);
+    assert_eq!(out_opt[5], out_base[5]);
+    assert_eq!(out_opt[6], out_base[6]);
+    assert_eq!(out_opt[7], out_base[7]);
+    assert_eq!(out_opt[8], out_base[8]);
+    assert_eq!(out_opt[9], out_base[9]);
+    assert_eq!(out_opt[10], out_base[10]);
+    assert_eq!(out_opt[11], out_base[11]);
+    assert_eq!(out_opt[12], out_base[12]);
+
+    // Empty (len = 0)
+    let mut empty = [0u64; 0];
+    morton_encode_u64_batch_avx2(&[], &[], &[], &mut empty);
+
+    // Pure tail (len = 3)
+    let mut t3 = [0u64; 3];
+    morton_encode_u64_batch_avx2(&xs[..3], &ys[..3], &zs[..3], &mut t3);
+    assert_eq!(t3[0], out_base[0]);
+    assert_eq!(t3[1], out_base[1]);
+    assert_eq!(t3[2], out_base[2]);
+
+    // Exact 1 chunk (len = 4)
+    let mut t4 = [0u64; 4];
+    morton_encode_u64_batch_avx2(&xs[..4], &ys[..4], &zs[..4], &mut t4);
+    assert_eq!(t4[0], out_base[0]);
+    assert_eq!(t4[3], out_base[3]);
+
+    // 1 chunk + 2 tail (len = 6)
+    let mut t6 = [0u64; 6];
+    morton_encode_u64_batch_avx2(&xs[..6], &ys[..6], &zs[..6], &mut t6);
+    assert_eq!(t6[4], out_base[4]);
+    assert_eq!(t6[5], out_base[5]);
+}

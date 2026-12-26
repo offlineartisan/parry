@@ -1,0 +1,13 @@
+[package]
+name = "parry-rattle-harness"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+
+[features]
+default = []
+with-batch = []
+
+[dependencies]
+parry3d = { path = "../../crates/parry3d" }

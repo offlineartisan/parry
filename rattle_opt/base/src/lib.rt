@@ -1,0 +1,71 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! Verified scalar baseline matching `dimforge/parry`'s `src/utils/morton.rs`.
+//! Directly reuses `@rattle_dsp_proofs//dsp_core::expand_bits2_u64`.
+
+use dsp_core::expand_bits2_u64;
+
+ghost { from native.List use get_or };
+
+/// Encode 21-bit integer coordinates `(x, y, z)` into a 63-bit 3D Morton code
+/// using Parry's axis order: `x | (y << 1) | (z << 2)`.
+#[inline(always)]
+pub fn morton_encode_u64_scalar(x: u64, y: u64, z: u64) -> u64
+    ensures { result ≡ specs.parry_morton64_spec x y z }
+{
+    expand_bits2_u64(x) | (expand_bits2_u64(y) << 1) | (expand_bits2_u64(z) << 2)
+}
+
+/// Scalar batch 63-bit 3D Morton encoder over contiguous coordinate slices.
+#[inline(never)]
+pub fn morton_encode_u64_batch_scalar(xs: &[u64], ys: &[u64], zs: &[u64], out: &mut [u64])
+    requires same_xy { length xs.now ≡ length ys.now }
+    requires same_xz { length xs.now ≡ length zs.now }
+    requires same_xo { length xs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+    ensures elem {
+        (k : ℕ) → k < length out.new →
+        get_or out.new k 0 ≡ specs.parry_morton64_spec (get_or xs.now k 0) (get_or ys.now k 0) (get_or zs.now k 0)
+    }
+{
+    let n = xs.len();
+    let mut i = 0usize;
+    while i < n {
+        out[i] = morton_encode_u64_scalar(xs[i], ys[i], zs[i]);
+        i += 1;
+    }
+}
+
+#[test]
+fn test_parry_base()
+    panics_only_if { ⊤ }
+{
+    // Axis unit vectors in Parry's x | (y << 1) | (z << 2) order
+    assert_eq!(morton_encode_u64_scalar(0, 0, 0), 0);
+    assert_eq!(morton_encode_u64_scalar(1, 0, 0), 1);
+    assert_eq!(morton_encode_u64_scalar(0, 1, 0), 2);
+    assert_eq!(morton_encode_u64_scalar(0, 0, 1), 4);
+    assert_eq!(morton_encode_u64_scalar(1, 1, 1), 7);
+    // Max 21-bit coordinate on all 3 axes -> all 63 low bits set
+    assert_eq!(
+        morton_encode_u64_scalar(0x1f_ffff, 0x1f_ffff, 0x1f_ffff),
+        0x7fff_ffff_ffff_ffff
+    );
+    // Bits above bit 20 are masked off (matching parry's `a as u64 & 0x1fffff`)
+    assert_eq!(
+        morton_encode_u64_scalar(0x20_0000, 0x40_0000, 0xff_000000),
+        0
+    );
+
+    let xs = [0u64, 1, 0, 0, 0x1f_ffff];
+    let ys = [0u64, 0, 1, 0, 0x12_3456];
+    let zs = [0u64, 0, 0, 1, 0x0a_bcde];
+    let mut out = [0u64; 5];
+    morton_encode_u64_batch_scalar(&xs, &ys, &zs, &mut out);
+    assert_eq!(out[0], 0);
+    assert_eq!(out[1], 1);
+    assert_eq!(out[2], 2);
+    assert_eq!(out[3], 4);
+    assert_eq!(out[4], morton_encode_u64_scalar(0x1f_ffff, 0x12_3456, 0x0a_bcde));
+}

@@ -1,0 +1,2 @@
+-- Re-export `parry_morton64_spec` for `parry_opt` contracts.
+pub from Rattle.parry_base.specs use parry_morton64_spec

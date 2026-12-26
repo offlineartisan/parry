@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.parry_base.crate.given use morton_encode_u64_batch_scalar-given
+from Rattle.parry_base.specs use parry_morton64_spec
+from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌<◌, ◌≡◌, ◌≤◌
+from native.List use get_or
+
+abbrev pub morton_encode_u64_batch_scalar {𝓁} : morton_encode_u64_batch_scalar-given {𝓁, _}
+morton_encode_u64_batch_scalar = record {
+  loop-i = λ now.
+    (now.i ≤ length now.xs.now)
+    × (length now.out.old ≡ length now.xs.now)
+    × ((k : ℕ) → k < now.i →
+        get_or now.out.old k 0 ≡
+        parry_morton64_spec (get_or now.xs.now k 0) (get_or now.ys.now k 0) (get_or now.zs.now k 0));
+  loop-i-measure = λ now. length now.xs - now.i;
+}

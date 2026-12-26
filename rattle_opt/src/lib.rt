@@ -1,0 +1,35 @@
+#![targets("x86_64-linux")]
+#![total]
+
+//! C ABI bridge exporting verified `parry_base` (scalar) and `parry_opt` (AVX2 `u64x4`)
+//! 63-bit 3D Morton batch encoders for direct FFI parity and benchmarking.
+
+#[unsafe(no_mangle)]
+pub extern "C" fn parry_morton_encode_u64_batch_base(
+    xs: &[u64],
+    ys: &[u64],
+    zs: &[u64],
+    out: &mut [u64],
+)
+    requires same_xy { length xs.now ≡ length ys.now }
+    requires same_xz { length xs.now ≡ length zs.now }
+    requires same_xo { length xs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+{
+    parry_base::morton_encode_u64_batch_scalar(xs, ys, zs, out);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn parry_morton_encode_u64_batch_opt(
+    xs: &[u64],
+    ys: &[u64],
+    zs: &[u64],
+    out: &mut [u64],
+)
+    requires same_xy { length xs.now ≡ length ys.now }
+    requires same_xz { length xs.now ≡ length zs.now }
+    requires same_xo { length xs.now ≡ length out.old }
+    ensures len { length out.new ≡ length out.old }
+{
+    parry_opt::morton_encode_u64_batch_avx2(xs, ys, zs, out);
+}

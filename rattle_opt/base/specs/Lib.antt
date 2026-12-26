@@ -1,0 +1,10 @@
+-- Exact 63-bit 3D Morton Z-order specification matching `dimforge/parry` (`src/utils/morton.rs`).
+-- Reuses `expand2_u64` and `shl64` from `@rattle_dsp_proofs//dsp_core`.
+
+from Prim.Native.Nat use bit_or, ℕ
+from Rattle.dsp_core.specs.Morton use expand2_u64, shl64
+
+-- Parry axis order: x at bit 3i, y at bit 3i+1, z at bit 3i+2.
+abbrev pub parry_morton64_spec : ℕ → ℕ → ℕ → ℕ
+parry_morton64_spec x y z =
+    bit_or (bit_or (expand2_u64 x) (shl64 (expand2_u64 y) 1)) (shl64 (expand2_u64 z) 2)
